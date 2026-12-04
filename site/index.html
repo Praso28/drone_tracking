@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPS-Denied Visual Navigation for UAVs</title>
+<meta name="description" content="Estimating a drone's position without GPS by matching its downward camera against georeferenced satellite map patches, on a Jetson Orin Nano.">
+<style>
+  :root { --bg:#fbfbfa; --fg:#1d1d1b; --muted:#5f5f5a; --line:#e3e2de; --accent:#2b6cb0; --pred:#c0562b; --card:#ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151514; --fg:#ececea; --muted:#a3a29d; --line:#2e2d2a; --accent:#7fb2ea; --pred:#ee8a5f; --card:#1c1c1a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:56px 24px 80px; }
+  h1 { font-size:2rem; line-height:1.2; margin:0 0 12px; letter-spacing:-0.01em; }
+  h2 { font-size:1.2rem; margin:48px 0 12px; }
+  p { margin:0 0 14px; }
+  .lede { font-size:1.1rem; color:var(--muted); max-width:640px; }
+  .links a { display:inline-block; margin:8px 16px 0 0; color:var(--accent); font-weight:600; text-decoration:none; }
+  .links a:hover { text-decoration:underline; }
+  .note { border-left:3px solid var(--line); padding:4px 0 4px 14px; color:var(--muted); font-size:0.95rem; }
+  ol.pipe { padding-left:20px; }
+  ol.pipe li { margin:4px 0; }
+  code { font:0.9em ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--card); border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:14px; overflow-x:auto; font:0.88rem/1.5 ui-monospace,Menlo,monospace; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:16px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .stat b { display:block; font-size:1.4rem; font-variant-numeric:tabular-nums; }
+  .stat span { color:var(--muted); font-size:0.85rem; }
+  figure { margin:16px 0; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  figcaption { color:var(--muted); font-size:0.88rem; margin-top:8px; }
+  svg text { fill:var(--muted); font-size:11px; font-family:inherit; }
+  .legend { display:flex; gap:18px; font-size:0.88rem; color:var(--muted); }
+  .sw { display:inline-block; width:12px; height:3px; vertical-align:middle; margin-right:6px; }
+  footer { margin-top:56px; color:var(--muted); font-size:0.85rem; border-top:1px solid var(--line); padding-top:16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>GPS-Denied Visual Navigation for UAVs</h1>
+  <p class="lede">Estimates a drone's position without GPS by matching what its downward camera sees against a pre-built database of georeferenced satellite map patches. The navigation loop runs on a Jetson Orin Nano and sends position fixes to the flight controller over MAVLink.</p>
+  <div class="links">
+    <a href="https://github.com/Praso28/drone_tracking">Source on GitHub</a>
+    <a href="https://github.com/Praso28/drone_tracking/blob/main/technical_report.md">Technical report</a>
+    <a href="https://github.com/Praso28/drone_tracking/blob/main/docs/OPERATIONS.md">Operations runbook</a>
+  </div>
+
+  <p class="note" style="margin-top:28px">This is a project page, not a running app: the system needs a Jetson, a camera and a flight controller. Everything below is taken from the repository's technical report.</p>
+
+  <h2>How it works</h2>
+  <ol class="pipe">
+    <li><b>Frame ingestion.</b> Downward camera frames (or UAV-VisLoc dataset frames streamed over ZMQ from a ground PC).</li>
+    <li><b>Feature extraction.</b> SuperPoint keypoints and descriptors via TensorRT FP16, with ONNX and classical fallbacks.</li>
+    <li><b>Map retrieval.</b> FAISS IVFPQ search over satellite patches, narrowed by a spatial prior around the current EKF estimate.</li>
+    <li><b>Matching.</b> Mutual-nearest-neighbour matching with RANSAC to estimate the offset from the matched patch.</li>
+    <li><b>Geopose.</b> Pixel offset converted to latitude and longitude using altitude-scaled ground sample distance.</li>
+    <li><b>Fusion.</b> Extended Kalman Filter with IMU dead reckoning and a five-phase state machine (acquisition, tracking, dead reckoning, re-fix, emergency hold).</li>
+    <li><b>Output.</b> MAVLink <code>VISION_POSITION_ESTIMATE</code> to the flight controller.</li>
+  </ol>
+
+  <h2>Results so far</h2>
+  <p>A 10-step run on UAV-VisLoc sequence 01, as recorded in the technical report. It is a proof of concept: the map database used was small, and the error is far too large for real navigation yet.</p>
+  <div class="stats">
+    <div class="stat"><b>638 m</b><span>CEP50 (median error)</span></div>
+    <div class="stat"><b>1,045 m</b><span>CEP90</span></div>
+    <div class="stat"><b>9 / 10</b><span>steps in visual tracking</span></div>
+    <div class="stat"><b>~28–35 ms</b><span>reported time per step</span></div>
+  </div>
+  <figure>
+    <svg id="traj" viewBox="0 0 640 360" width="100%" role="img" aria-label="Predicted versus ground-truth positions over 10 steps"></svg>
+    <div class="legend"><span><i class="sw" style="background:var(--accent)"></i>Ground truth</span><span><i class="sw" style="background:var(--pred)"></i>Pipeline estimate</span></div>
+    <figcaption>Predicted vs ground-truth positions for the 10 steps in the technical report's trajectory table. Axes are metres east and north of the start point.</figcaption>
+  </figure>
+  <p class="note">The figures were recorded during development, much of which was done with an AI coding agent, and have not been independently re-measured. A reported 23× speedup in descriptor decoding is likewise an AI-reported figure that has not been re-measured.</p>
+
+  <h2>Try it without hardware</h2>
+  <p>The test suite includes an end-to-end run of the full pipeline on a small synthetic map, so it works on any machine with Python 3.10+:</p>
+<pre>git clone https://github.com/Praso28/drone_tracking
+cd drone_tracking
+pip install -e ".[dev]"
+python -m pytest tests/ -v</pre>
+
+  <footer>Dataset: UAV-VisLoc (Xu et al., 2024, <a href="https://arxiv.org/abs/2405.11936" style="color:inherit">arXiv:2405.11936</a>). MIT licensed.</footer>
+</main>
+<script>
+// Trajectory table from technical_report.md, Stage 6 (pred lat, pred lon, gt lat, gt lon).
+const rows = [
+  [29.754451,115.975681,29.760960,115.974797],[29.762525,115.980460,29.760244,115.974809],
+  [29.756015,115.977699,29.759534,115.974797],[29.749546,115.974851,29.758823,115.974786],
+  [29.748890,115.969385,29.758107,115.974786],[29.748847,115.974023,29.757396,115.974843],
+  [29.754671,115.978493,29.756686,115.974786],[29.757525,115.981234,29.755970,115.974774],
+  [29.749688,115.975922,29.755254,115.974843],[29.749688,115.975922,29.754543,115.974809]];
+const lat0 = rows[0][2], lon0 = rows[0][3], R = 6371000, k = Math.PI / 180;
+const toXY = (la, lo) => [(lo - lon0) * k * R * Math.cos(lat0 * k), (la - lat0) * k * R];
+const pred = rows.map(r => toXY(r[0], r[1])), gt = rows.map(r => toXY(r[2], r[3]));
+const all = pred.concat(gt), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+const pad = 40, W = 640, H = 360;
+let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+const s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));
+const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+const px = p => [W / 2 + (p[0] - cx) * s, H / 2 - (p[1] - cy) * s];
+const svg = document.getElementById('traj'), NS = 'http://www.w3.org/2000/svg';
+const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+for (let m = Math.ceil(x0 / 250) * 250; m <= x1; m += 250) { const [x] = px([m, 0]); el('line', {x1:x, x2:x, y1:pad/2, y2:H-pad/2, stroke:'currentColor', 'stroke-opacity':0.08}); el('text', {x:x, y:H-6, 'text-anchor':'middle'}).textContent = m + ' m'; }
+for (let m = Math.ceil(y0 / 250) * 250; m <= y1; m += 250) { const [, y] = px([0, m]); el('line', {x1:pad/2, x2:W-pad/2, y1:y, y2:y, stroke:'currentColor', 'stroke-opacity':0.08}); el('text', {x:4, y:y+4}).textContent = m + ' m'; }
+const style = getComputedStyle(document.documentElement);
+for (let i = 0; i < rows.length; i++) { const a = px(gt[i]), b = px(pred[i]); el('line', {x1:a[0], y1:a[1], x2:b[0], y2:b[1], stroke:'currentColor', 'stroke-opacity':0.15, 'stroke-dasharray':'3 3'}); }
+const path = (pts, c) => { el('polyline', {points: pts.map(p => px(p).join(',')).join(' '), fill:'none', stroke:c, 'stroke-width':2}); pts.forEach(p => { const [x, y] = px(p); el('circle', {cx:x, cy:y, r:3.5, fill:c}); }); };
+path(gt, style.getPropertyValue('--accent')); path(pred, style.getPropertyValue('--pred'));
+</script>
+</body>
+</html>

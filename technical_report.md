@@ -11,6 +11,9 @@ This report documents the complete journey of data through a real-time GPS-denie
 
 All results shown were produced by running the pipeline locally on the Jetson using real photographs from the **UAV-VisLoc Dataset (Sequence 01)** — 817 drone aerial frames captured over Jiujiang, China at an altitude of ~405 m.
 
+> [!NOTE]
+> The latency and accuracy figures below were recorded during development (much of it AI-agent-assisted) on a single short run. They have not been independently re-measured, so treat them as indicative rather than benchmarked.
+
 ---
 
 ## Stage 1 — Frame Ingestion: Dataset Camera
@@ -31,7 +34,7 @@ The pipeline begins by reading each drone photograph and its corresponding telem
 | **Roll (Omega)** | `01.csv` → `Omega` column | `2.251°` |
 | **Timestamp** | `01.csv` → `date` column | `2018-09-17T12:44:21` |
 
-**Code path**: [`src/camera/dataset_camera.py`](file:///home/jetson/drone_tracking/src/camera/dataset_camera.py) → `DatasetCamera.read()` → returns `(frame_bgr, TelemetryFrame)`
+**Code path**: [`src/camera/dataset_camera.py`](src/camera/dataset_camera.py) → `DatasetCamera.read()` → returns `(frame_bgr, TelemetryFrame)`
 
 ---
 
@@ -52,7 +55,7 @@ Each frame is converted to grayscale and passed through the SuperPoint neural ne
 | `scores` | `(N,)` | Detector confidence ∈ [0, 1] per keypoint |
 | `descriptors` | `(N, 256)` | L2-normalized float32 feature vectors |
 
-**Processing pipeline** (inside [`src/inference/trt_engine.py`](file:///home/jetson/drone_tracking/src/inference/trt_engine.py)):
+**Processing pipeline** (inside [`src/inference/trt_engine.py`](src/inference/trt_engine.py)):
 
 ```
 Frame (H×W×3 BGR)
@@ -88,7 +91,7 @@ The live descriptor mean-pooled query vector is searched against a pre-built FAI
 | **Search Radius** | 8 km |
 | **Top-K Returned** | 3 candidate patches per query |
 
-**Code path**: [`src/retrieval/local_faiss.py`](file:///home/jetson/drone_tracking/src/retrieval/local_faiss.py) → `LocalFaissRetriever.search()` → returns list of `{"center_lat", "center_lon", "gsd_m_per_px", "rotation_deg"}`
+**Code path**: [`src/retrieval/local_faiss.py`](src/retrieval/local_faiss.py) → `LocalFaissRetriever.search()` → returns list of `{"center_lat", "center_lon", "gsd_m_per_px", "rotation_deg"}`
 
 Each candidate patch also includes its pre-computed ground sampling distance (GSD) in metres per pixel, which is used later to convert pixel displacements to WGS-84 offsets.
 
@@ -106,7 +109,7 @@ For each of the top-3 candidate satellite patches, the pipeline:
 > [!NOTE]
 > Red dots = matched keypoints on the drone frame. Green dots = corresponding matched keypoints on the satellite patch. Grey dots = unmatched keypoints.
 
-### Matching algorithm (inside [`src/inference/lightglue_matcher.py`](file:///home/jetson/drone_tracking/src/inference/lightglue_matcher.py))
+### Matching algorithm (inside [`src/inference/lightglue_matcher.py`](src/inference/lightglue_matcher.py))
 
 ```
 Step 1: Cosine Similarity Matrix
@@ -202,7 +205,7 @@ The raw visual pose is fed into a Simple Extended Kalman Filter fused with IMU d
 *Figure: Stage 7: CEP50 / CEP90 Accuracy & Error CDF (not included in the repo; regenerate with `scripts/generate_report_visuals.py`).*
 
 > [!IMPORTANT]
-> The CEP error (~638 m median) reflects a small 100-patch map DB compiled from synthetic tiles, not the full satellite GeoTIFF. The map patch descriptor space is insufficiently dense for sub-100 m accuracy. Expanding the map DB to 5000+ real GeoTIFF-derived patches is expected to reduce CEP50 to < 50 m.
+> The CEP error (~638 m median) reflects a small 100-patch map DB compiled from synthetic tiles, not the full satellite GeoTIFF. The map patch descriptor space is insufficiently dense for sub-100 m accuracy. Expanding the map DB to 5000+ real GeoTIFF-derived patches should reduce the error substantially; that has not been tested yet, so no target figure is claimed here.
 
 ### Accuracy metrics (10-step run)
 
@@ -281,7 +284,7 @@ drone_tracking/
 ## How to Reproduce
 
 ```bash
-cd /home/jetson/drone_tracking
+cd drone_tracking
 
 # Generate all report visualizations (re-runs pipeline + saves PNGs)
 python3 scripts/generate_report_visuals.py
