@@ -17,7 +17,7 @@ All results shown were produced by running the pipeline locally on the Jetson us
 
 The pipeline begins by reading each drone photograph and its corresponding telemetry record directly from disk via the `DatasetCamera` module.
 
-![Stage 1: Dataset Camera — Real Drone Frame + CSV Telemetry](/home/jetson/.gemini/antigravity-ide/brain/6cbaeb61-c2f1-4e59-a908-803ddb966272/2_dataset_camera.png)
+*Figure: Stage 1: Dataset Camera — Real Drone Frame + CSV Telemetry (not included in the repo; regenerate with `scripts/generate_report_visuals.py`).*
 
 ### Data at this stage
 
@@ -39,7 +39,7 @@ The pipeline begins by reading each drone photograph and its corresponding telem
 
 Each frame is converted to grayscale and passed through the SuperPoint neural network, running as a TensorRT FP16 engine on the Jetson GPU. The network outputs keypoint coordinates and 256-dimensional L2-normalized descriptors.
 
-![Stage 2: SuperPoint TRT FP16 Keypoint Extraction](/home/jetson/.gemini/antigravity-ide/brain/6cbaeb61-c2f1-4e59-a908-803ddb966272/3_superpoint_keypoints.png)
+*Figure: Stage 2: SuperPoint TRT FP16 Keypoint Extraction (not included in the repo; regenerate with `scripts/generate_report_visuals.py`).*
 
 > [!NOTE]
 > Keypoint color encodes confidence score (plasma colormap: purple = low, yellow = high). The network detects repeatable corner-like structures in the aerial texture even at 405 m altitude.
@@ -67,7 +67,7 @@ Frame (H×W×3 BGR)
 Output: (keypoints, scores, descriptors)
 ```
 
-**Decoding optimization applied**: Vectorized descriptor sampling `desc[0].transpose(1,2,0)[gys, gxs]` replaces a Python `for` loop — **23× speedup** (from 14.6 ms → 0.63 ms per decode).
+**Decoding optimization applied**: Vectorized descriptor sampling `desc[0].transpose(1,2,0)[gys, gxs]` replaces a Python `for` loop. An AI-assisted benchmark during development reported about 23× faster decoding (14.6 ms → 0.63 ms per decode); this figure has not been independently re-measured.
 
 ---
 
@@ -75,7 +75,7 @@ Output: (keypoints, scores, descriptors)
 
 The live descriptor mean-pooled query vector is searched against a pre-built FAISS IVFPQ (Inverted File with Product Quantization) compressed index of 100 satellite map patches. The search is constrained to an 8 km spatial prior radius around the current EKF position estimate.
 
-![Stage 3: FAISS IVFPQ Retrieval — Map Patch Search Space](/home/jetson/.gemini/antigravity-ide/brain/6cbaeb61-c2f1-4e59-a908-803ddb966272/4_faiss_retrieval.png)
+*Figure: Stage 3: FAISS IVFPQ Retrieval — Map Patch Search Space (not included in the repo; regenerate with `scripts/generate_report_visuals.py`).*
 
 ### Data at this stage
 
@@ -101,7 +101,7 @@ For each of the top-3 candidate satellite patches, the pipeline:
 2. Extracts SuperPoint features from the satellite patch.
 3. Matches live drone descriptors against satellite patch descriptors using **Mutual Nearest Neighbor** filtering followed by **RANSAC 2D Affine** estimation.
 
-![Stage 4: Feature Matching — Live Drone vs Satellite Patch](/home/jetson/.gemini/antigravity-ide/brain/6cbaeb61-c2f1-4e59-a908-803ddb966272/5_feature_matching.png)
+*Figure: Stage 4: Feature Matching — Live Drone vs Satellite Patch (not included in the repo; regenerate with `scripts/generate_report_visuals.py`).*
 
 > [!NOTE]
 > Red dots = matched keypoints on the drone frame. Green dots = corresponding matched keypoints on the satellite patch. Grey dots = unmatched keypoints.
@@ -168,7 +168,7 @@ raw_lon = cand_lon + dy_m / (111111.0 * cos(radians(cand_lat)))
 
 The raw visual pose is fed into a Simple Extended Kalman Filter fused with IMU dead-reckoning, governed by a 5-phase state controller.
 
-![Stage 6: EKF Fusion — Trajectory & Phase Timeline](/home/jetson/.gemini/antigravity-ide/brain/6cbaeb61-c2f1-4e59-a908-803ddb966272/6_trajectory.png)
+*Figure: Stage 6: EKF Fusion — Trajectory & Phase Timeline (not included in the repo; regenerate with `scripts/generate_report_visuals.py`).*
 
 ### Phase State Machine
 
@@ -199,7 +199,7 @@ The raw visual pose is fed into a Simple Extended Kalman Filter fused with IMU d
 
 ## Stage 7 — Accuracy Evaluation: CEP Metrics
 
-![Stage 7: CEP50 / CEP90 Accuracy & Error CDF](/home/jetson/.gemini/antigravity-ide/brain/6cbaeb61-c2f1-4e59-a908-803ddb966272/7_cep_accuracy.png)
+*Figure: Stage 7: CEP50 / CEP90 Accuracy & Error CDF (not included in the repo; regenerate with `scripts/generate_report_visuals.py`).*
 
 > [!IMPORTANT]
 > The CEP error (~638 m median) reflects a small 100-patch map DB compiled from synthetic tiles, not the full satellite GeoTIFF. The map patch descriptor space is insufficiently dense for sub-100 m accuracy. Expanding the map DB to 5000+ real GeoTIFF-derived patches is expected to reduce CEP50 to < 50 m.
@@ -221,7 +221,7 @@ The raw visual pose is fed into a Simple Extended Kalman Filter fused with IMU d
 
 ## System Architecture Overview
 
-![Pipeline Architecture Data Flow](/home/jetson/.gemini/antigravity-ide/brain/6cbaeb61-c2f1-4e59-a908-803ddb966272/1_pipeline_overview.png)
+*Figure: Pipeline Architecture Data Flow (not included in the repo; regenerate with `scripts/generate_report_visuals.py`).*
 
 ### Component Summary
 
