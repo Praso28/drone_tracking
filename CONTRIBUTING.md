@@ -9,11 +9,11 @@ Thank you for your interest in contributing to the **GPS-Denied Visual Navigatio
 1. **Fork the Repository:** Create your own fork on GitHub.
 2. **Clone & Install:**
    ```bash
-   git clone https://github.com/your-username/gazeebo_drone.git
-   cd gazeebo_drone
+   git clone https://github.com/<your-username>/drone_tracking.git
+   cd drone_tracking
    pip install -e ".[dev]"
    ```
-3. **Branching:** Create a feature or bugfix branch off `master`:
+3. **Branching:** Create a feature or bugfix branch off `main`:
    ```bash
    git checkout -b feature/my-new-feature
    ```
@@ -21,7 +21,7 @@ Thank you for your interest in contributing to the **GPS-Denied Visual Navigatio
    ```bash
    python3 -m pytest tests/ -v
    ```
-5. **Linting & Formatting:** Ensure code conforms to Ruff and Mypy guidelines before opening a Pull Request.
+5. **Linting:** CI runs `ruff check . --select E9,F63,F7,F82` (syntax errors and undefined names). Run it before opening a Pull Request.
 
 ---
 
